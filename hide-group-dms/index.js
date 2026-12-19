@@ -14,15 +14,18 @@
   const SortStore = findByStoreName("PrivateChannelSortStore");
 
   const unpatches = [];
+  let listing = false; // true terwijl de instellingenlijst de volledige lijst ophaalt
 
   function idOf(c) {
     return typeof c === "string" ? c : c && c.id;
   }
 
   function refresh() {
-    try {
-      SortStore?.emitChange?.();
-    } catch (e) {}
+    [SortStore, ChannelStore].forEach((s) => {
+      try {
+        s?.emitChange?.();
+      } catch (e) {}
+    });
   }
 
   function setHidden(id, value) {
@@ -32,18 +35,29 @@
   }
 
   function filterList(list) {
-    if (!Array.isArray(list)) return list;
-    return list.filter((c) => !store.hidden[idOf(c)]);
+    if (listing) return list;
+    if (Array.isArray(list)) return list.filter((c) => !store.hidden[idOf(c)]);
+    if (list && typeof list === "object") {
+      const out = {};
+      for (const k in list) if (!store.hidden[k]) out[k] = list[k];
+      return out;
+    }
+    return list;
   }
 
   function getGroupDMs() {
-    let chans = [];
-    if (typeof ChannelStore.getSortedPrivateChannels === "function") {
-      chans = ChannelStore.getSortedPrivateChannels();
-    } else if (typeof ChannelStore.getMutablePrivateChannels === "function") {
-      chans = Object.values(ChannelStore.getMutablePrivateChannels());
+    listing = true;
+    try {
+      let chans = [];
+      if (typeof ChannelStore.getSortedPrivateChannels === "function") {
+        chans = ChannelStore.getSortedPrivateChannels();
+      } else if (typeof ChannelStore.getMutablePrivateChannels === "function") {
+        chans = Object.values(ChannelStore.getMutablePrivateChannels());
+      }
+      return chans.filter((c) => c && c.type === 3);
+    } finally {
+      listing = false;
     }
-    return chans.filter((c) => c && c.type === 3);
   }
 
   function nameOf(c) {
@@ -105,17 +119,19 @@
     );
   }
 
+  function patchAll(target, fns) {
+    if (!target) return;
+    fns.forEach((fn) => {
+      if (typeof target[fn] === "function") {
+        unpatches.push(patcher.after(fn, target, (args, res) => filterList(res)));
+      }
+    });
+  }
+
   return {
     onLoad() {
-      if (SortStore) {
-        ["getSortedChannels", "getPrivateChannelIds"].forEach((fn) => {
-          if (typeof SortStore[fn] === "function") {
-            unpatches.push(
-              patcher.after(fn, SortStore, (args, res) => filterList(res))
-            );
-          }
-        });
-      }
+      patchAll(SortStore, ["getSortedChannels", "getPrivateChannelIds"]);
+      patchAll(ChannelStore, ["getSortedPrivateChannels", "getMutablePrivateChannels"]);
       FluxDispatcher.subscribe("MESSAGE_CREATE", onMessage);
       refresh();
     },
