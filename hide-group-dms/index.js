@@ -37,7 +37,10 @@
   function filterList(list) {
     if (listing) return list;
     if (Array.isArray(list)) return list.filter((c) => !store.hidden[idOf(c)]);
-    if (list && typeof list === "object") {
+    if (list && typeof list === "object" && Object.getPrototypeOf(list) === Object.prototype) {
+      let has = false;
+      for (const k in list) if (store.hidden[k]) { has = true; break; }
+      if (!has) return list;
       const out = {};
       for (const k in list) if (!store.hidden[k]) out[k] = list[k];
       return out;
@@ -102,6 +105,12 @@
       ),
       React.createElement(
         FormSection,
+        { title: "Diagnose" },
+        React.createElement(FormText, null, "Gepatcht: " + (patched.join(", ") || "niets")),
+        React.createElement(FormText, null, seen.join(" | "))
+      ),
+      React.createElement(
+        FormSection,
         { title: "Groepschats (aan = verborgen)" },
         groups.length
           ? groups.map((c) =>
@@ -119,19 +128,47 @@
     );
   }
 
-  function patchAll(target, fns) {
-    if (!target) return;
-    fns.forEach((fn) => {
-      if (typeof target[fn] === "function") {
-        unpatches.push(patcher.after(fn, target, (args, res) => filterList(res)));
+  const patched = [];
+  const seen = [];
+
+  function methodNames(target) {
+    const names = new Set();
+    let o = target;
+    while (o && o !== Object.prototype) {
+      Object.getOwnPropertyNames(o).forEach((n) => names.add(n));
+      o = Object.getPrototypeOf(o);
+    }
+    return Array.from(names).filter((n) => {
+      try {
+        return typeof target[n] === "function";
+      } catch (e) {
+        return false;
       }
+    });
+  }
+
+  function patchAll(target, label) {
+    if (!target) {
+      seen.push(label + ": NIET GEVONDEN");
+      return;
+    }
+    const all = methodNames(target);
+    seen.push(label + ": " + all.filter((n) => /^get/.test(n) && /private|sorted|dm|group/i.test(n)).join(", "));
+    all.forEach((fn) => {
+      if (!/^get/.test(fn)) return;
+      if (!/private|sorted|dm|group/i.test(fn)) return;
+      if (/^getChannel$|ById$|FromUserId|Recipient|Name$/i.test(fn)) return;
+      try {
+        unpatches.push(patcher.after(fn, target, (args, res) => filterList(res)));
+        patched.push(label + "." + fn);
+      } catch (e) {}
     });
   }
 
   return {
     onLoad() {
-      patchAll(SortStore, ["getSortedChannels", "getPrivateChannelIds"]);
-      patchAll(ChannelStore, ["getSortedPrivateChannels", "getMutablePrivateChannels"]);
+      patchAll(SortStore, "SortStore");
+      patchAll(ChannelStore, "ChannelStore");
       FluxDispatcher.subscribe("MESSAGE_CREATE", onMessage);
       refresh();
     },
