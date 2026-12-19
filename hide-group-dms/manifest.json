@@ -1,0 +1,8 @@
+{
+  "name": "HideGroupDMs",
+  "description": "Verberg groepschats uit je DM-lijst zonder ze te verlaten.",
+  "authors": [{ "name": "Eric" }],
+  "main": "index.js",
+  "hash": "1",
+  "vendetta": { "icon": "ic_message_hide" }
+}
