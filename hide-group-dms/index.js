@@ -2,7 +2,7 @@
   const { patcher, plugin, ui, metro } = vendetta;
   const { findByStoreName } = metro;
   const { React, ReactNative, FluxDispatcher } = metro.common;
-  const { FormSection, FormRow, FormSwitch, FormText } = ui.components.Forms;
+  const { FormSection, FormText } = ui.components.Forms;
   const { ScrollView } = ReactNative;
 
   const store = plugin.storage;
@@ -84,45 +84,40 @@
     } catch (err) {}
   }
 
+  // Eigen rij: tekst krimpt, schakelaar blijft altijd binnen beeld.
+  // De hele rij is aantikbaar.
+  function row(key, label, value, onChange) {
+    const { Pressable, Text, Switch } = ReactNative;
+    return React.createElement(
+      Pressable,
+      {
+        key,
+        onPress: () => onChange(!value),
+        style: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12 },
+      },
+      React.createElement(Text, { style: { flex: 1, marginRight: 12, fontSize: 16, color: "#dbdee1" } }, label),
+      React.createElement(Switch, { value, onValueChange: onChange })
+    );
+  }
+
   function Settings() {
     vendetta.storage.useProxy(store);
     const groups = getGroupDMs();
     return React.createElement(
-      ScrollView,
-      null,
+      ReactNative.ScrollView,
+      { style: { flex: 1 }, contentContainerStyle: { paddingBottom: 48 } },
       React.createElement(
         FormSection,
         { title: "Instellingen" },
-        React.createElement(FormRow, {
-          label: "Toon weer bij nieuw bericht",
-          trailing: React.createElement(FormSwitch, {
-            value: !!store.autoUnhide,
-            onValueChange: (v) => {
-              store.autoUnhide = v;
-            },
-          }),
+        row("auto", "Toon weer bij nieuw bericht", !!store.autoUnhide, (v) => {
+          store.autoUnhide = v;
         })
-      ),
-      React.createElement(
-        FormSection,
-        { title: "Diagnose" },
-        React.createElement(FormText, null, "Gepatcht: " + (patched.join(", ") || "niets")),
-        React.createElement(FormText, null, seen.join(" | "))
       ),
       React.createElement(
         FormSection,
         { title: "Groepschats (aan = verborgen)" },
         groups.length
-          ? groups.map((c) =>
-              React.createElement(FormRow, {
-                key: c.id,
-                label: nameOf(c),
-                trailing: React.createElement(FormSwitch, {
-                  value: !!store.hidden[c.id],
-                  onValueChange: (v) => setHidden(c.id, v),
-                }),
-              })
-            )
+          ? groups.map((c) => row(c.id, nameOf(c), !!store.hidden[c.id], (v) => setHidden(c.id, v)))
           : React.createElement(FormText, null, "Geen groepschats gevonden.")
       )
     );
